@@ -37,6 +37,14 @@ The first time the editor starts it runs a short **setup** (see below), then ope
 the folder onto the window). In Rider, the shared run configurations **SolciteEngine Editor** and **SolciteEngine Game**
 are in `.run/`.
 
+### Windows installer (MSI)
+
+Each release has `SolciteEngine-Editor-win-x64.msi`, a Windows Installer package of the editor. It installs for the
+current user (no admin rights) into `%LocalAppData%\Programs\SolciteEngine`, adds Start menu and desktop shortcuts and
+an entry in *Apps & features* (uninstall, repair), and replaces any SolciteEngine it finds. It needs the .NET 8 runtime
+(or newer). Silent install: `msiexec /i SolciteEngine-Editor-win-x64.msi /qn`. Build one locally with
+`./installer/build-msi.ps1` (WiX v5, restored by `dotnet`; output in `installer/bin/Release`).
+
 ### First launch
 
 On its first start, and again after a graphics driver update, the editor shows a setup screen that:
@@ -158,8 +166,9 @@ GitHub Actions (`.github/workflows/`):
 - **CI/CD** (`ci.yml`) runs on every push and pull request. It builds the `Editor` and `Game` configurations on
   Ubuntu and Windows, builds the generated game project, checks that the editor build contains no game, and runs the
   tests (`tests/SolciteEngine.Tests`, xUnit).
-- On a push to `main` (or a `v*` tag, or a manual run on `main`) it then publishes the editor, the game and the
-  downloader (`SolciteEngineDownloader.exe`) for `win-x64` and `linux-x64` and attaches them to a GitHub release, **only
+- On a push to `main` (or a `v*` tag, or a manual run on `main`) it then publishes the editor and the game for `win-x64`
+  and `linux-x64`, plus an installer (the `SolciteEngine-Editor-win-x64.msi` package on Windows, the downloader on
+  Linux), and attaches them to a GitHub release, **only
   if the test gate passes**: at least 97% of all tests pass and **no critical test fails**. A tag `v1.2.3` gives release
   `v1.2.3`; a push to `main` gives `v<Version>.<run number>` (e.g. `v0.1.0.42`, `<Version>` from `SolciteEngine.csproj`).
 - Critical tests are marked `[Fact, Trait(Critical.Category, Critical.Value)]` (start-up, loading and saves). The gate is

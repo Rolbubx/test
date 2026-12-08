@@ -167,18 +167,25 @@ jobs:
             (cd game && zip -qr ../../dist/SolciteEngine-Game-${{ matrix.rid }}.zip .)
           fi
 
-      # The stand-alone installer (.exe on Windows): downloads the editor from this release.
+      # Windows installer: a real .msi (WiX, installer/) that contains the editor published above.
+      - name: Build the MSI installer
+        if: matrix.rid == 'win-x64'
+        run: dotnet build installer/SolciteEngine.Installer.wixproj -c Release -p:EditorDir=${{ github.workspace }}/out/editor -p:ProductVersion=${{ steps.version.outputs.version }} -o out/msi
+
+      - name: Package the MSI installer
+        if: matrix.rid == 'win-x64'
+        shell: bash
+        run: cp out/msi/SolciteEngine-Editor-win-x64.msi dist/
+
+      # Linux installer: the stand-alone downloader, which fetches the editor from this release.
       - name: Publish the downloader
+        if: matrix.rid != 'win-x64'
         run: dotnet publish SolciteEngineDownloader/SolciteEngineDownloader.csproj -c Release -r ${{ matrix.rid }} -p:Version=${{ steps.version.outputs.version }} -o out/downloader
 
       - name: Package the downloader
+        if: matrix.rid != 'win-x64'
         shell: bash
-        run: |
-          if [ "${{ matrix.rid }}" = "win-x64" ]; then
-            cp out/downloader/SolciteEngineDownloader.exe dist/SolciteEngineDownloader.exe
-          else
-            cp out/downloader/SolciteEngineDownloader dist/SolciteEngineDownloader-${{ matrix.rid }}
-          fi
+        run: cp out/downloader/SolciteEngineDownloader dist/SolciteEngineDownloader-${{ matrix.rid }}
 
       - uses: actions/upload-artifact@v4
         with:

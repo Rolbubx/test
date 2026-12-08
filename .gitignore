@@ -5,3 +5,4 @@ obj/
 *.user
 SolciteEngine/Build/
 test-results/
+out/
