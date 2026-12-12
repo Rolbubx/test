@@ -59,7 +59,7 @@ public sealed class PhysicsTests
 
     // ---- falling and resting -----------------------------------------------------------------------
 
-    [Fact]
+    [Fact, Trait(Critical.Category, Critical.Value)]
     public void Crate_FallsAndComesToRestOnTheGround()
     {
         var scene = NewScene();
@@ -181,7 +181,7 @@ public sealed class PhysicsTests
         Assert.InRange(crate.Position.Y, 0.46f, 0.54f);
     }
 
-    [Fact]
+    [Fact, Trait(Critical.Category, Critical.Value)]
     public void StaticTriangleMesh_StopsFallingBodies()
     {
         var scene = NewScene();

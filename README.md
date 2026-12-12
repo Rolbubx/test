@@ -16,6 +16,9 @@ it in C#, and ship a game that contains only the runtime it needs.
 - **Assets**: FBX, glTF/GLB, OBJ and DAE models (Assimp), PNG/JPG textures, WAV/MP3/OGG audio.
 - **Gameplay**: scene graph, collisions (`MoveAndSlide`, BVH mesh collision), scripting API, positional audio, a game
   UI system.
+- **Physics**: rigid bodies on [BepuPhysics](https://github.com/bepu/bepuphysics2) (`Rigidbody`: mass, friction, bounce,
+  kinematic bodies, triggers), hinge / ball / fixed / spring joints, raycasts and sphere casts, fixed-step simulation with
+  interpolation.
 - **Projects**: each game is a self-contained folder with its scripts, assets and saved map.
 - **Lean shipping**: a built game contains the game and the engine runtime only, never the editor.
 

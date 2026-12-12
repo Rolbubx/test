@@ -543,6 +543,7 @@ public sealed partial class MapEditor
         if (g.MenuItem("Physics crate", icon: IconKind.Cube)) AddPhysicsBody("Cube", CollisionMode.Box, front);
         if (g.MenuItem("Physics ball", icon: IconKind.Sphere)) AddPhysicsBody("Sphere", CollisionMode.Sphere, front, bounciness: 0.6f);
         if (g.MenuItem("Physics capsule", icon: IconKind.Sphere)) AddPhysicsBody("Capsule", CollisionMode.Capsule, front);
+        if (g.MenuItem("Crate pyramid + ball", icon: IconKind.Cube)) AddCratePyramid();
 
         g.SeparatorText("Gameplay");
         if (g.MenuItem("Player (capsule)", icon: IconKind.Sphere)) AddPlayer();
