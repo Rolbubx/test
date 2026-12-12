@@ -511,6 +511,15 @@ SolcitePackage_Fx.zip
 - Only known file types are installed (no `.dll` or `.exe`), and nothing can be written outside the project's `assets/` folder.
 - A package's scripts are C# code that runs in your game: only import packages you trust.
 
+### Bundled package: Particles
+
+`packages-src/SolcitePackage_Particles.zip` (sources in `packages-src/Particles/`, rebuilt with `packages-src/build.sh`) adds
+the **ParticleEmitter** script and the **Particle** (glowing dot) and **ParticleSmoke** (ragged puff) shaders. Attach
+`ParticleEmitter` to any object and pick a preset (Fire, Smoke, Sparks, Explosion, Magic), or tune the rate, lifetime, speed,
+cone `Spread`, `Gravity`, `Drag`, sizes, colours and opacity in the Inspector. From code: `emitter.Burst(30)` throws particles
+now, and `ParticleEmitter.Explode(scene, position)` plays a one-shot explosion that cleans itself up. Particles are pooled
+quads that face the camera, blended through the object opacity.
+
 ## Prefabs
 
 A prefab is a reusable object saved to `Prefabs/<Name>.prefab` (JSON): the object and its children, with their mesh,

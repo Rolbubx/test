@@ -85,3 +85,42 @@ public sealed class PackageTests : IDisposable
         Assert.False(File.Exists(Path.Combine(_folder, "escape.fbx")));
     }
 }
+
+/// <summary>The shipped packages (packages-src/*) must stay valid.</summary>
+public class ShippedPackageTests
+{
+    private static string Source(string package)
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
+            if (Directory.Exists(Path.Combine(dir.FullName, "packages-src", package))) return Path.Combine(dir.FullName, "packages-src", package);
+        throw new DirectoryNotFoundException(package);
+    }
+
+    [Theory]
+    [InlineData("Particle")]
+    [InlineData("ParticleSmoke")]
+    public void ParticleShaders_Parse(string name)
+    {
+        string file = Path.Combine(Source("Particles"), "Shaders", name + ".shader");
+        var shader = SolciteEngine.Core.ShaderLibrary.Parse(name, file, File.ReadAllText(file), out var error);
+        Assert.Null(error);
+        Assert.NotNull(shader);
+    }
+
+    [Fact]
+    public void ParticlesPackage_InstallsItsScriptAndShaders()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "solcite-pp-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var paths = SolciteEngine.Editor.ProjectPaths.Create(folder, "P", out _)!;
+            var zip = Path.Combine(Source("Particles"), "..", "SolcitePackage_Particles.zip");
+            var result = SolciteEngine.Editor.PackageImporter.Install(zip, paths);
+            Assert.True(result.Success, result.Message);
+            Assert.Equal(3, result.Installed);
+            Assert.True(File.Exists(Path.Combine(paths.Scripts, "ParticleEmitter.cs")));
+            Assert.True(File.Exists(Path.Combine(paths.CustomShaders, "ParticleSmoke.shader")));
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+    }
+}
