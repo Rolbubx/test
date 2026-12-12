@@ -492,6 +492,25 @@ In **Environment**, the **Sun** can be switched off (light and disc), keep its l
 added again; the **Physical sky** can be switched off, which draws the Top / Horizon / Bottom gradient instead (with the
 sun's disc) and leaves the ambient light to you.
 
+## Packages (`SolcitePackage_<name>.zip`)
+
+A package bundles scripts, shaders and assets so they can be shared between projects. It is a zip file named
+`SolcitePackage_<name>.zip` (or `.solcitepackage`). **Drop it onto the editor window** and its files go to the project's usual
+folders; the scripts are recompiled and the shaders reloaded straight away.
+
+```
+SolcitePackage_Fx.zip
+  package.json          optional: { "version": "1.0", "description": "..." }
+  Scripts/              *.cs                       -> assets/Scripts
+  Shaders/              *.shader                   -> assets/Shaders/Custom
+  Models/ Textures/ Sounds/ Prefabs/ Skybox/       -> the same folders in assets/ (sub-folders are kept)
+```
+
+- Every install is listed in `packages/<name>.json` at the project root. Installing the same package again **updates** its own files.
+- A file that already exists in the project (or comes from another package) is **never overwritten**; the editor says which were kept.
+- Only known file types are installed (no `.dll` or `.exe`), and nothing can be written outside the project's `assets/` folder.
+- A package's scripts are C# code that runs in your game: only import packages you trust.
+
 ## Prefabs
 
 A prefab is a reusable object saved to `Prefabs/<Name>.prefab` (JSON): the object and its children, with their mesh,

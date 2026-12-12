@@ -441,6 +441,12 @@ public sealed partial class MapEditor : IDisposable
         int offset = 0;
         foreach (var file in files)
         {
+            if (PackageImporter.IsPackageFile(file))
+            {
+                InstallPackage(file);
+                continue;
+            }
+
             if (AudioClip.IsAudioFile(file))
             {
                 ImportSound(file, at);
@@ -449,7 +455,7 @@ public sealed partial class MapEditor : IDisposable
 
             if (!ModelImporter.IsModelFile(file))
             {
-                Say($"'{Path.GetFileName(file)}' is not a model or sound file (fbx, gltf, glb, obj, dae... wav, ogg, mp3).", error: true);
+                Say($"'{Path.GetFileName(file)}' is not a model, sound or package file (fbx, gltf, glb, obj, dae... wav, ogg, mp3, SolcitePackage_*.zip).", error: true);
                 continue;
             }
 
@@ -458,6 +464,27 @@ public sealed partial class MapEditor : IDisposable
             if (obj != null) Selected = obj;
             offset++;
         }
+    }
+
+    /// <summary>Installs a dropped SolcitePackage_*.zip into the project, then recompiles the scripts and reloads the shaders it brought.</summary>
+    private void InstallPackage(string file)
+    {
+        if (Paths == null)
+        {
+            Say("No project is open: open or create a project before importing a package.", error: true);
+            return;
+        }
+
+        var result = PackageImporter.Install(file, Paths);
+        if (!result.Success)
+        {
+            Say(result.Message, error: true);
+            return;
+        }
+
+        if (result.ShadersChanged) _window.Renderer.Custom.AddDirectory(Paths.CustomShaders, first: true);
+        if (result.ScriptsChanged) CompileScripts(announceSuccess: false);
+        Say(result.Message);
     }
 
     /// <summary>Copies a dropped sound file into the project's Sounds folder and places a <see cref="Sound"/> for it in the scene.</summary>
