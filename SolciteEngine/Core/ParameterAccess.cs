@@ -6,6 +6,10 @@ using OpenTK.Mathematics;
 
 namespace SolciteEngine.Core;
 
+/// <summary>Keeps a public property or field out of the inspector, saves and prefabs (runtime state such as a velocity).</summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
+public sealed class NotAParameterAttribute : Attribute { }
+
 /// <summary>One named, settable value of an object (a "parameter"): a public property or field, found by reflection.</summary>
 public sealed class ParameterDescriptor
 {
@@ -58,9 +62,9 @@ public static class ParameterAccess
             {
                 var found = new List<MemberInfo>();
                 found.AddRange(type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                    .Where(p => p.CanRead && p.GetGetMethod() != null && p.GetSetMethod() != null && p.GetIndexParameters().Length == 0 && IsSupported(p.PropertyType)));
+                    .Where(p => p.CanRead && p.GetGetMethod() != null && p.GetSetMethod() != null && p.GetIndexParameters().Length == 0 && IsSupported(p.PropertyType) && !Attribute.IsDefined(p, typeof(NotAParameterAttribute))));
                 found.AddRange(type.GetFields(BindingFlags.Public | BindingFlags.Instance)
-                    .Where(f => !f.IsInitOnly && !f.IsLiteral && IsSupported(f.FieldType)));
+                    .Where(f => !f.IsInitOnly && !f.IsLiteral && IsSupported(f.FieldType) && !Attribute.IsDefined(f, typeof(NotAParameterAttribute))));
 
                 members = found
                     .OrderBy(m => m.DeclaringType == type ? 0 : 1) // the type's own settings first

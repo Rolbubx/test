@@ -723,6 +723,18 @@ public sealed partial class MapEditor : IDisposable
         return obj;
     }
 
+    /// <summary>A primitive with a Rigidbody, a little above the point in front of the camera: press Play and it falls.</summary>
+    private void AddPhysicsBody(string primitive, CollisionMode collision, Vector3 position, float bounciness = 0f)
+    {
+        var item = Primitives.First(p => p.Name == primitive);
+        var obj = Spawn(item, position + new Vector3(0f, 1.5f, 0f));
+        if (obj == null) return;
+        obj.Collision = collision;
+        var body = obj.AddScript<Scripting.Rigidbody>();
+        body.Bounciness = bounciness;
+        Say($"Added {obj.Name} with a Rigidbody: press Play and it falls. Tune Mass, Friction and Bounciness in the Inspector.");
+    }
+
     private void AddPointLight()
     {
         var position = _window.Camera.Position + _window.Camera.Front * 5f + Vector3.UnitY;

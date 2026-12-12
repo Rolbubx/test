@@ -66,6 +66,23 @@ public sealed class Scene : IDisposable
     /// </summary>
     public bool Simulate { get; set; } = true;
 
+    // ---- physics ---------------------------------------------------------------------------------
+
+    /// <summary>Gravity for every <see cref="Scripting.Rigidbody"/> in m/s² (default: 9.81 down).</summary>
+    public Vector3 Gravity { get; set; } = new(0f, -9.81f, 0f);
+
+    /// <summary>The rigid-body simulation: null until the first <see cref="Scripting.Rigidbody"/> starts, and again once the last one is gone.</summary>
+    public Physics.PhysicsWorld? Physics { get; private set; }
+
+    internal Physics.PhysicsWorld GetPhysics() => Physics ??= new Physics.PhysicsWorld(this);
+
+    internal void ReleasePhysics(Physics.PhysicsWorld world)
+    {
+        if (Physics != world) return;
+        Physics = null;
+        world.Dispose();
+    }
+
     // ---- weather ---------------------------------------------------------------------------------
 
     /// <summary>The rain (null = dry): <c>scene.Rain = new Rain { Intensity = 0.7f };</c> Drives the storm sky, fog, wet ground and puddles.</summary>
@@ -189,6 +206,7 @@ public sealed class Scene : IDisposable
         _waters.Clear();
         foreach (var sound in _sounds) sound.Stop();
         _sounds.Clear();
+        if (Physics is { } physics) ReleasePhysics(physics);
     }
 
     public void AddLight(PointLight light)
@@ -358,6 +376,8 @@ public sealed class Scene : IDisposable
         Sun?.Update(this, deltaTime);
         Skybox?.Physical?.Update(deltaTime);
         foreach (var water in _waters) water.Update(deltaTime);
+
+        if (Simulate) Physics?.Advance(deltaTime);   // fixed steps first, so scripts see where things landed
 
         _updateBuffer.Clear();
         _updateBuffer.AddRange(_roots);
