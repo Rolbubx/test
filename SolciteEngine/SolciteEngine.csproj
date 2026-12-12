@@ -72,6 +72,10 @@
     <ItemGroup Condition="'$(Configuration)' == 'Game'">
         <!-- Scripts, effects and settings are found by reflection (ParameterAccess, prefabs): keep all of SolciteEngine's own code -->
         <TrimmerRootAssembly Include="SolciteEngine" />
+        <!-- BepuPhysics creates its constraint and shape processors with Activator.CreateInstance: trimmed, a Native AOT game
+             crashes on the first Rigidbody ("No parameterless constructor defined for BallSocketTypeProcessor") -->
+        <TrimmerRootAssembly Include="BepuPhysics" />
+        <TrimmerRootAssembly Include="BepuUtilities" />
     </ItemGroup>
 
     <ItemGroup>

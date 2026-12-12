@@ -76,6 +76,18 @@ public sealed class Scene : IDisposable
 
     internal Physics.PhysicsWorld GetPhysics() => Physics ??= new Physics.PhysicsWorld(this);
 
+    /// <summary>The closest solid thing along the ray in the physics world (bodies and static colliders; never triggers). See <see cref="Physics.PhysicsWorld.Raycast"/>.</summary>
+    public bool PhysicsRaycast(Vector3 origin, Vector3 direction, float maxDistance, out Physics.PhysicsHit hit, GameObject? ignore = null) =>
+        GetPhysics().Raycast(origin, direction, maxDistance, out hit, ignore);
+
+    /// <summary>A sphere swept along the direction: the first solid thing it touches. See <see cref="Physics.PhysicsWorld.SphereCast"/>.</summary>
+    public bool PhysicsSphereCast(Vector3 origin, float radius, Vector3 direction, float maxDistance, out Physics.PhysicsHit hit, GameObject? ignore = null) =>
+        GetPhysics().SphereCast(origin, radius, direction, maxDistance, out hit, ignore);
+
+    /// <summary>Every solid object a sphere overlaps, by exact shape. See <see cref="Physics.PhysicsWorld.OverlapSphere"/>.</summary>
+    public List<GameObject> PhysicsOverlapSphere(Vector3 center, float radius, GameObject? ignore = null) =>
+        GetPhysics().OverlapSphere(center, radius, ignore);
+
     internal void ReleasePhysics(Physics.PhysicsWorld world)
     {
         if (Physics != world) return;

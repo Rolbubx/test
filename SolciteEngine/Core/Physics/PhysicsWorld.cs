@@ -90,7 +90,8 @@ public sealed class PhysicsWorld : IDisposable
     internal void Advance(float deltaTime)
     {
         if (_disposed) return;
-        SyncStatics();
+        _frame++;
+        SyncStaticsOncePerFrame();
         Gravity = ToN(_scene.Gravity);
 
         _accumulator += Math.Clamp(deltaTime, 0f, 0.25f);
@@ -485,27 +486,81 @@ public sealed class PhysicsWorld : IDisposable
 
     // ---- queries -------------------------------------------------------------------------------------
 
-    /// <summary>The closest simulated or static collider along the ray (within <paramref name="maxDistance"/>), or false.</summary>
-    public bool Raycast(Vector3 origin, Vector3 direction, float maxDistance, out PhysicsHit hit)
+    private long _frame, _syncedFrame = -1;
+
+    /// <summary>Static colliders are brought up to date once per frame, the first time a query needs them (or by the frame itself).</summary>
+    private void SyncStaticsOncePerFrame()
+    {
+        if (_syncedFrame == _frame) return;
+        _syncedFrame = _frame;
+        SyncStatics();
+    }
+
+    /// <summary>
+    /// The closest solid thing along the ray (within <paramref name="maxDistance"/> metres): a simulated body or the static
+    /// world, never a trigger. <paramref name="ignore"/> is skipped (the shooter itself).
+    /// </summary>
+    public bool Raycast(Vector3 origin, Vector3 direction, float maxDistance, out PhysicsHit hit, GameObject? ignore = null)
     {
         hit = default;
         if (_disposed || direction.LengthSquared < 1e-12f) return false;
-        var handler = new ClosestHit { World = this, T = float.MaxValue };
-        Simulation.RayCast(ToN(origin), ToN(Vector3.Normalize(direction)), maxDistance, ref handler);
-        if (handler.Hit == null || handler.Hit.Object == null) return false;
+        SyncStaticsOncePerFrame();
         var dir = Vector3.Normalize(direction);
+        var handler = new ClosestHit { World = this, T = float.MaxValue, Ignore = ignore };
+        Simulation.RayCast(ToN(origin), ToN(dir), maxDistance, ref handler);
+        if (handler.Hit?.Object == null) return false;
         hit = new PhysicsHit(handler.Hit.Object, origin + dir * handler.T, FromN(handler.Normal), handler.T);
         return true;
+    }
+
+    /// <summary>Like <see cref="Raycast"/> with a fat ray: a sphere of <paramref name="radius"/> swept along <paramref name="direction"/>. The point is where the sphere touched.</summary>
+    public bool SphereCast(Vector3 origin, float radius, Vector3 direction, float maxDistance, out PhysicsHit hit, GameObject? ignore = null)
+    {
+        hit = default;
+        if (_disposed || direction.LengthSquared < 1e-12f || radius <= 0f) return false;
+        SyncStaticsOncePerFrame();
+        var dir = Vector3.Normalize(direction);
+        var handler = new SweepHandler { World = this, T = float.MaxValue, Ignore = ignore };
+        var sphere = new Sphere(radius);
+        var pose = new RigidPose(ToN(origin));
+        var velocity = new BodyVelocity(ToN(dir));
+        Simulation.Sweep(sphere, pose, velocity, maxDistance, _pool, ref handler);
+        if (handler.Hit?.Object == null) return false;
+        float distance = handler.StartsInside ? 0f : handler.T;
+        var normal = handler.StartsInside ? -dir : FromN(handler.Normal);
+        var point = handler.StartsInside ? origin : FromN(handler.Location);
+        hit = new PhysicsHit(handler.Hit.Object, point, normal, distance);
+        return true;
+    }
+
+    /// <summary>Every solid object whose collider overlaps the sphere (exact shapes, not just bounding boxes). Triggers are left out.</summary>
+    public List<GameObject> OverlapSphere(Vector3 center, float radius, GameObject? ignore = null)
+    {
+        var found = new List<GameObject>();
+        if (_disposed || radius <= 0f) return found;
+        SyncStaticsOncePerFrame();
+        var handler = new OverlapHandler { World = this, Ignore = ignore, Found = found };
+        var sphere = new Sphere(radius);
+        // A sweep that goes nowhere reports everything the shape starts inside of.
+        Simulation.Sweep(sphere, new RigidPose(ToN(center)), new BodyVelocity(NVec3.Zero), 1f, _pool, ref handler);
+        return found;
+    }
+
+    private bool Allowed(CollidableReference c, GameObject? ignore)
+    {
+        var info = Info(c);
+        return info is { IsTrigger: false } && (ignore == null || info.Object != ignore);
     }
 
     private struct ClosestHit : IRayHitHandler
     {
         public PhysicsWorld World;
+        public GameObject? Ignore;
         public float T;
         public NVec3 Normal;
         public Collider? Hit;
 
-        public bool AllowTest(CollidableReference collidable) => !World.IsTriggerBody(collidable);
+        public bool AllowTest(CollidableReference collidable) => World.Allowed(collidable, Ignore);
         public bool AllowTest(CollidableReference collidable, int childIndex) => true;
 
         public void OnRayHit(in RayData ray, ref float maximumT, float t, in NVec3 normal, CollidableReference collidable, int childIndex)
@@ -518,7 +573,51 @@ public sealed class PhysicsWorld : IDisposable
         }
     }
 
-    private bool IsTriggerBody(CollidableReference c) => Info(c) is { IsTrigger: true };
+    private struct SweepHandler : ISweepHitHandler
+    {
+        public PhysicsWorld World;
+        public GameObject? Ignore;
+        public float T;
+        public NVec3 Normal, Location;
+        public Collider? Hit;
+        public bool StartsInside;
+
+        public bool AllowTest(CollidableReference collidable) => World.Allowed(collidable, Ignore);
+        public bool AllowTest(CollidableReference collidable, int childIndex) => true;
+
+        public void OnHit(ref float maximumT, float t, in NVec3 hitLocation, in NVec3 hitNormal, CollidableReference collidable)
+        {
+            if (StartsInside || t >= T) return;
+            T = t;
+            Location = hitLocation;
+            Normal = hitNormal;
+            Hit = World.Info(collidable);
+            maximumT = t;
+        }
+
+        public void OnHitAtZeroT(ref float maximumT, CollidableReference collidable)
+        {
+            StartsInside = true;
+            Hit = World.Info(collidable);
+            maximumT = 0f;
+        }
+    }
+
+    private struct OverlapHandler : ISweepHitHandler
+    {
+        public PhysicsWorld World;
+        public GameObject? Ignore;
+        public List<GameObject> Found;
+
+        public bool AllowTest(CollidableReference collidable) => World.Allowed(collidable, Ignore);
+        public bool AllowTest(CollidableReference collidable, int childIndex) => true;
+        public void OnHit(ref float maximumT, float t, in NVec3 hitLocation, in NVec3 hitNormal, CollidableReference collidable) { }
+
+        public void OnHitAtZeroT(ref float maximumT, CollidableReference collidable)
+        {
+            if (World.Info(collidable)?.Object is { } obj && !Found.Contains(obj)) Found.Add(obj);
+        }
+    }
 
     internal Collider? Info(CollidableReference c) =>
         c.Mobility == CollidableMobility.Static ? Get(_staticInfos, c.StaticHandle.Value) : Get(_bodyInfos, c.BodyHandle.Value);

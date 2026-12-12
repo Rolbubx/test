@@ -590,6 +590,64 @@ public sealed class PhysicsTests
     }
 
     [Fact]
+    public void Raycast_CanIgnoreTheShooter_AndSkipsTriggers()
+    {
+        var scene = NewScene();
+        Floor(scene);
+        var (shooter, _) = Crate(scene, new Vector3(0f, 0.5f, 0f));
+        var zone = new GameObject(Primitives.Cube(1f), 0f, 5f, 0f) { Name = "Zone", Collision = CollisionMode.Box };
+        zone.Scale = new Vector3(4f, 1f, 4f);
+        zone.AddScript(new Rigidbody { IsTrigger = true });
+        scene.Add(zone);
+        Run(scene, 0.5f);
+
+        // From above, straight down: the zone is invisible to rays, so the first thing is the crate, then (ignoring it) the floor
+        Assert.True(scene.PhysicsRaycast(new Vector3(0f, 10f, 0f), -Vector3.UnitY, 50f, out var hit));
+        Assert.Same(shooter, hit.Object);
+        Assert.True(scene.PhysicsRaycast(new Vector3(0f, 10f, 0f), -Vector3.UnitY, 50f, out hit, ignore: shooter));
+        Assert.Equal("Floor", hit.Object.Name);
+    }
+
+    [Fact]
+    public void SphereCast_StopsWhereTheSphereTouches()
+    {
+        var scene = NewScene();
+        Floor(scene);
+        Crate(scene, new Vector3(0f, 0.5f, 0f));
+        Run(scene, 0.5f);
+
+        // A 0.25 m sphere dropped from y = 5 onto the crate's top (y = 1): its centre stops at 1.25, 3.75 m down
+        Assert.True(scene.PhysicsSphereCast(new Vector3(0f, 5f, 0f), 0.25f, -Vector3.UnitY, 20f, out var hit));
+        Assert.Equal(3.75f, hit.Distance, 1);
+        Assert.True(hit.Normal.Y > 0.9f);
+
+        // Wide enough to clip the crate's edge, which a thin ray at the same spot misses
+        Assert.False(scene.PhysicsRaycast(new Vector3(0.7f, 5f, 0f), -Vector3.UnitY, 3f, out _));
+        Assert.True(scene.PhysicsSphereCast(new Vector3(0.7f, 5f, 0f), 0.4f, -Vector3.UnitY, 3.9f, out hit));
+        Assert.Equal("Crate", hit.Object.Name);
+
+        Assert.False(scene.PhysicsSphereCast(new Vector3(0f, 5f, 0f), 0.25f, Vector3.UnitY, 20f, out _));
+    }
+
+    [Fact]
+    public void OverlapSphere_UsesTheRealShapes()
+    {
+        var scene = NewScene();
+        Floor(scene);
+        var (near, _) = Crate(scene, new Vector3(0f, 0.5f, 0f));
+        var (far, _) = Crate(scene, new Vector3(6f, 0.5f, 0f));
+        Run(scene, 0.5f);
+
+        var around = scene.PhysicsOverlapSphere(new Vector3(1.2f, 0.5f, 0f), 0.8f);
+        Assert.Contains(near, around);
+        Assert.DoesNotContain(far, around);
+
+        // On top of the crate's corner, outside its round bounding sphere but inside the box
+        var corner = scene.PhysicsOverlapSphere(new Vector3(0.9f, 1.2f, 0.9f), 0.3f);
+        Assert.DoesNotContain(near, corner);
+    }
+
+    [Fact]
     public void RemovingTheLastBody_ReleasesTheWorld()
     {
         var scene = NewScene();
