@@ -71,6 +71,8 @@ public sealed class PhysicsWorld : IDisposable
 
     internal Simulation Simulation { get; }
 
+    internal bool IsDisposed => _disposed;
+
     /// <summary>How many simulated bodies (rigidbodies, kinematic ones and triggers) the world holds.</summary>
     public int BodyCount => _bodies.Count;
 

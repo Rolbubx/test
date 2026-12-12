@@ -533,6 +533,233 @@ public sealed class PhysicsTests
         Assert.InRange(pusher.Position.X, 6.9f, 7.1f);   // it went exactly where it was told
     }
 
+    // ---- joints ----------------------------------------------------------------------------------------
+
+    /// <summary>A door slab (0.1 x 2 x 1) whose hinge is its left edge, 0.5 m from the middle.</summary>
+    private static (GameObject door, Rigidbody body) Door(Scene scene, Action<HingeJoint>? configure = null, float angularDrag = 0.2f)
+    {
+        var door = new GameObject(Primitives.Cube(1f), 0f, 1.1f, 0f) { Name = "Door", Collision = CollisionMode.Box };
+        door.Scale = new Vector3(0.1f, 2f, 1f);
+        var body = door.AddScript(new Rigidbody { AngularDrag = angularDrag });
+        var hinge = door.AddScript(new HingeJoint { Anchor = new Vector3(0f, 0f, -0.5f), Axis = Vector3.UnitY });
+        configure?.Invoke(hinge);
+        scene.Add(door);
+        return (door, body);
+    }
+
+    private static Vector3 WorldPoint(GameObject obj, Vector3 local) =>
+        obj.Position + Vector3.Transform(local * obj.Scale, obj.Rotation);
+
+    /// <summary>The door's angle around Y in degrees: where its length axis (local Z) points.</summary>
+    private static float Yaw(GameObject door)
+    {
+        var z = Vector3.Transform(Vector3.UnitZ, door.Rotation);
+        return MathHelper.RadiansToDegrees(MathF.Atan2(-z.X, z.Z));
+    }
+
+    [Fact]
+    public void Hinge_KeepsItsPivotInPlace_WhileTheDoorSwings()
+    {
+        var scene = NewScene();
+        Floor(scene);
+        var (door, body) = Door(scene);
+        Run(scene, 0.2f);
+        var pivot = WorldPoint(door, new Vector3(0f, 0f, -0.5f));
+
+        body.AngularVelocity = new Vector3(0f, 4f, 0f);
+        float turned = 0f;
+        for (int i = 0; i < 120; i++)
+        {
+            scene.Update(Frame);
+            turned = MathF.Max(turned, MathF.Abs(Yaw(door)));
+            Assert.True((WorldPoint(door, new Vector3(0f, 0f, -0.5f)) - pivot).Length < 0.06f, $"the pivot drifted at frame {i}");
+        }
+        Assert.True(turned > 45f, $"the door only turned {turned} degrees");
+    }
+
+    [Fact]
+    public void Hinge_OnlyTurnsAroundItsAxis()
+    {
+        var scene = NewScene();
+        Floor(scene);
+        var (door, body) = Door(scene);
+        Run(scene, 0.2f);
+
+        body.AngularVelocity = new Vector3(3f, 4f, 2f);   // spun in every direction
+        Run(scene, 1.5f);
+
+        Assert.True(MathF.Abs(door.Up.Y) > 0.99f, "the door tipped over");
+    }
+
+    [Fact]
+    public void Hinge_Limits_StopTheDoor_BothWays()
+    {
+        // How far the door gets from where it started, whichever way it is thrown
+        float Reach(float spin)
+        {
+            var scene = NewScene();
+            Floor(scene);
+            var (door, body) = Door(scene, h => { h.UseLimits = true; h.MinAngle = 0f; h.MaxAngle = 90f; }, angularDrag: 1f);
+            Run(scene, 0.2f);
+            float start = Yaw(door), furthest = 0f;
+            body.AngularVelocity = new Vector3(0f, spin, 0f);
+            for (int i = 0; i < 180; i++)
+            {
+                scene.Update(Frame);
+                furthest = MathF.Max(furthest, MathF.Abs(Yaw(door) - start));
+            }
+            return furthest;
+        }
+
+        float one = Reach(12f), other = Reach(-12f);
+        // The limits are 0 and 90 degrees from where it was placed: it opens fully one way, and is held shut the other way
+        Assert.InRange(MathF.Max(one, other), 85f, 98f);
+        Assert.InRange(MathF.Min(one, other), 0f, 12f);
+    }
+
+    [Fact]
+    public void Hinge_Motor_TurnsTheWheel()
+    {
+        var scene = NewScene();
+        var wheel = new GameObject(Primitives.Cylinder(0.5f, 0.2f, 24), 0f, 5f, 0f) { Collision = CollisionMode.Box };
+        var body = wheel.AddScript(new Rigidbody { UseGravity = false, AngularDrag = 0f });
+        wheel.AddScript(new HingeJoint { Axis = Vector3.UnitY, UseMotor = true, MotorSpeed = 180f, MotorForce = 1000f });
+        scene.Add(wheel);
+
+        Run(scene, 2f);
+
+        Assert.True(MathF.Abs(body.AngularVelocity.Y) is > 2.9f and < 3.4f, $"{body.AngularVelocity}");   // 180 deg/s = pi rad/s
+        Assert.InRange(wheel.Position.Y, 4.99f, 5.01f);
+    }
+
+    [Fact]
+    public void BallJoint_MakesAPendulum()
+    {
+        var scene = NewScene();
+        // A ball 3 m below the point it hangs from, pulled to the side
+        var ball = new GameObject(Primitives.Sphere(0.25f), 2f, 2f, 0f) { Collision = CollisionMode.Sphere };
+        ball.AddScript(new Rigidbody { Drag = 0f });
+        ball.AddScript(new BallJoint { Anchor = new Vector3(-2f, 3f, 0f) });   // the hook is at (0, 5, 0)
+        scene.Add(ball);
+
+        var hook = new Vector3(0f, 5f, 0f);
+        float lowest = 10f;
+        for (int i = 0; i < 240; i++)
+        {
+            scene.Update(Frame);
+            Assert.InRange((ball.Position - hook).Length, 3.4f, 3.8f);   // sqrt(2² + 3²) = 3.6 m of rope, always
+            lowest = MathF.Min(lowest, ball.Position.Y);
+        }
+        Assert.True(lowest < 1.9f, "it never swung down");
+    }
+
+    [Fact]
+    public void BallJoint_ConnectsTwoBodies_ByName()
+    {
+        var scene = NewScene();
+        Floor(scene);
+        var (anchor, _) = Crate(scene, new Vector3(0f, 6f, 0f), configure: b => b.IsKinematic = true);
+        anchor.Name = "Ceiling";
+        var weight = new GameObject(Primitives.Sphere(0.3f), 1.5f, 6f, 0f) { Name = "Weight", Collision = CollisionMode.Sphere };
+        weight.AddScript<Rigidbody>();
+        weight.AddScript(new BallJoint { Target = "Ceiling", Anchor = new Vector3(-1.5f, 0f, 0f) });
+        scene.Add(weight);
+
+        float lowest = 10f;
+        for (int i = 0; i < 180; i++)
+        {
+            scene.Update(Frame);
+            Assert.InRange((weight.Position - anchor.Position).Length, 1.4f, 1.6f);
+            lowest = MathF.Min(lowest, weight.Position.Y);
+        }
+        Assert.True(lowest < 5f, $"it stayed up in the air (lowest point {lowest})");   // swung down towards 4.5
+    }
+
+    [Fact]
+    public void FixedJoint_WeldsTwoBodies()
+    {
+        var scene = NewScene();
+        Floor(scene);
+        var (a, _) = Crate(scene, new Vector3(0f, 3f, 0f));
+        a.Name = "Base";
+        var (b, _) = Crate(scene, new Vector3(1.2f, 3f, 0f));
+        b.AddScript(new FixedJoint { Target = "Base" });
+
+        Run(scene, 3f);
+
+        // Welded, they fell and landed as one piece, still 1.2 m apart
+        Assert.InRange(b.Position.X - a.Position.X, 1.0f, 1.4f);
+        Assert.InRange(MathF.Abs(b.Position.Y - a.Position.Y), 0f, 0.1f);
+        Assert.InRange(a.Position.Y, 0.4f, 0.6f);
+    }
+
+    [Fact]
+    public void FixedJoint_ToTheWorld_HoldsABodyStill()
+    {
+        var scene = NewScene();
+        var (crate, _) = Crate(scene, new Vector3(0f, 4f, 0f));
+        crate.AddScript<FixedJoint>();
+        Run(scene, 2f);
+        Assert.InRange(crate.Position.Y, 3.95f, 4.05f);
+    }
+
+    [Fact]
+    public void SpringJoint_StretchesUnderLoad_AndSettles()
+    {
+        var scene = NewScene();
+        var (ceiling, _) = Crate(scene, new Vector3(0f, 8f, 0f), configure: b => b.IsKinematic = true);
+        ceiling.Name = "Ceiling";
+        var weight = new GameObject(Primitives.Sphere(0.3f), 0f, 5f, 0f) { Collision = CollisionMode.Sphere };
+        weight.AddScript(new Rigidbody { Drag = 0f });
+        weight.AddScript(new SpringJoint { Target = "Ceiling", Frequency = 2f, Damping = 0.5f });
+        scene.Add(weight);
+
+        Run(scene, 12f);
+
+        // Rest length 3 m; it settles g / (2 pi f)^2 = 0.062 m lower
+        Assert.InRange(weight.Position.Y, 4.85f, 5.0f);
+    }
+
+    [Fact]
+    public void Joint_ToAMissingObject_DoesNotCrash_AndKeepsTrying()
+    {
+        var scene = NewScene();
+        var (crate, _) = Crate(scene, new Vector3(0f, 4f, 0f));
+        var joint = crate.AddScript(new BallJoint { Target = "Nobody", Anchor = new Vector3(0f, 1f, 0f) });
+        Run(scene, 0.5f);
+        Assert.False(joint.IsConnected);
+
+        var (late, _) = Crate(scene, new Vector3(0f, 9f, 0f));
+        late.Name = "Nobody";
+        Run(scene, 0.5f);
+        Assert.True(joint.IsConnected);
+    }
+
+    [Fact]
+    public void DestroyingAJointedBody_IsSafe()
+    {
+        var scene = NewScene();
+        Floor(scene);
+        var (a, _) = Crate(scene, new Vector3(-2f, 3f, 0f));
+        a.Name = "A";
+        var (b, _) = Crate(scene, new Vector3(2f, 3f, 0f));
+        b.AddScript(new BallJoint { Target = "A" });
+        var (c, _) = Crate(scene, new Vector3(6f, 3f, 0f));
+        c.AddScript(new HingeJoint());
+        Run(scene, 0.5f);
+
+        a.Destroy();                  // the target goes: b's joint dies with it
+        Run(scene, 0.3f);
+        var (d, _) = Crate(scene, new Vector3(0f, 6f, 0f));
+        d.AddScript(new BallJoint { Anchor = new Vector3(0f, 1f, 0f) });   // a new constraint may reuse the freed handle
+        Run(scene, 0.3f);
+        b.Destroy();                  // must not remove d's joint by mistake
+        c.Destroy();
+        Run(scene, 0.5f);
+
+        Assert.InRange(d.Position.Y, 5f, 7f);   // still hanging from its hook
+    }
+
     // ---- settings, saves and prefabs ----------------------------------------------------------------------
 
     [Fact]
@@ -544,6 +771,23 @@ public sealed class PhysicsTests
             Assert.Contains(setting, names);
         foreach (var runtime in new[] { "Velocity", "AngularVelocity", "IsSleeping", "IsSimulated" })
             Assert.DoesNotContain(runtime, names);
+    }
+
+    [Fact]
+    public void Joints_HaveTextAndVectorSettings_ThatSurviveACopy()
+    {
+        var names = ParameterAccess.Describe(new HingeJoint()).Select(p => p.Name).ToList();
+        foreach (var setting in new[] { "Target", "Anchor", "Axis", "UseLimits", "MinAngle", "MaxAngle", "UseMotor", "MotorSpeed", "MotorForce" })
+            Assert.Contains(setting, names);
+        Assert.DoesNotContain("IsConnected", names);
+
+        var obj = new GameObject(Primitives.Cube(1f), 0f, 0f, 0f);
+        obj.AddScript(new HingeJoint { Target = "Frame", Anchor = new Vector3(0f, 0f, -0.5f), UseLimits = true, MaxAngle = 120f });
+        var copy = obj.Clone().GetScript<HingeJoint>()!;
+        Assert.Equal("Frame", copy.Target);
+        Assert.Equal(new Vector3(0f, 0f, -0.5f), copy.Anchor);
+        Assert.Equal(120f, copy.MaxAngle);
+        Assert.Equal("Frame", ParameterAccess.Get(copy, "Target"));
     }
 
     [Fact]

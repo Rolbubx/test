@@ -61,10 +61,13 @@ public static class ParameterAccess
             if (!Cache.TryGetValue(type, out var members))
             {
                 var found = new List<MemberInfo>();
+                // Scripts may also have text settings (the name of the object a joint connects to); other objects keep to numbers, vectors and colours.
+                bool script = typeof(Scripting.Script).IsAssignableFrom(type);
+                bool Supported(Type t) => IsSupported(t) || (script && t == typeof(string));
                 found.AddRange(type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                    .Where(p => p.CanRead && p.GetGetMethod() != null && p.GetSetMethod() != null && p.GetIndexParameters().Length == 0 && IsSupported(p.PropertyType) && !Attribute.IsDefined(p, typeof(NotAParameterAttribute))));
+                    .Where(p => p.CanRead && p.GetGetMethod() != null && p.GetSetMethod() != null && p.GetIndexParameters().Length == 0 && Supported(p.PropertyType) && !Attribute.IsDefined(p, typeof(NotAParameterAttribute))));
                 found.AddRange(type.GetFields(BindingFlags.Public | BindingFlags.Instance)
-                    .Where(f => !f.IsInitOnly && !f.IsLiteral && IsSupported(f.FieldType) && !Attribute.IsDefined(f, typeof(NotAParameterAttribute))));
+                    .Where(f => !f.IsInitOnly && !f.IsLiteral && Supported(f.FieldType) && !Attribute.IsDefined(f, typeof(NotAParameterAttribute))));
 
                 members = found
                     .OrderBy(m => m.DeclaringType == type ? 0 : 1) // the type's own settings first

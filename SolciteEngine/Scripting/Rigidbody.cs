@@ -88,6 +88,8 @@ public class Rigidbody : Script
     private bool _appliedKinematic;
     private bool _wasAwake = true;
 
+    internal PhysicsWorld.Collider? Body => _body;
+
     /// <summary>True while the body exists in the simulation (from <see cref="Script.OnStart"/> until the script goes).</summary>
     [NotAParameter]
     public bool IsSimulated => _body != null;
